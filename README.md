@@ -23,11 +23,4 @@ Aplicación web ligera, responsiva y sin dependencias externas para llevar el re
 - CSS3 (variables CSS, modo claro/oscuro)
 - JavaScript Vanilla (sin frameworks ni dependencias)
 
-## Despliegue en Vercel
 
-Este proyecto es 100% estático y no requiere paso de compilación:
-
-1. Sube el repositorio a GitHub.
-2. Importa el proyecto en [Vercel](https://vercel.com/new).
-3. Selecciona **Other** como framework, deja el comando de build vacío y el directorio de salida en `.`.
-4. Pulsa **Deploy**.
