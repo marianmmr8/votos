@@ -44,7 +44,10 @@ p.n{color:var(--mut);font-size:.8rem;text-align:center;margin-top:16px}
 <main>
 <header>
   <h1>Contador de votos · Mesa electoral</h1>
-  <button id="theme" type="button" aria-label="Cambiar tema">🌓</button>
+  <div style="display:flex;gap:6px;align-items:center">
+    <span id="sync" style="font-size:.75rem;color:var(--mut)">💾 Local</span>
+    <button id="theme" type="button" aria-label="Cambiar tema">🌓</button>
+  </div>
 </header>
 <div class="meta"><input id="co" type="text" placeholder="Colegio electoral" autocomplete="off"><input id="me" type="text" placeholder="Mesa (ej. Sección 2, Mesa A)" autocomplete="off"></div>
 <div class="total"><b id="t">0</b><span id="u">Sin votos todavía</span></div>
@@ -57,8 +60,11 @@ p.n{color:var(--mut);font-size:.8rem;text-align:center;margin-top:16px}
 <button id="copy" type="button">Resumen</button>
 <button id="pdf" type="button">⬇ Descargar PDF</button>
 <button id="sh" type="button">📤 Compartir PDF</button>
+<button id="exp" type="button">💾 Exportar copia</button>
+<button id="imp" type="button">📂 Importar copia</button>
 <button id="reset" type="button" class="danger">Reiniciar</button>
 </div>
+<input id="impf" type="file" accept="application/json,.json" hidden>
 <textarea id="sum" rows="8" readonly hidden></textarea>
 <h2>Por hora</h2>
 <div class="box" id="hours"></div>
@@ -67,8 +73,22 @@ p.n{color:var(--mut);font-size:.8rem;text-align:center;margin-top:16px}
 <button id="more" type="button">Ver todos</button>
 <p class="n">Escribe el nombre o DNI para comprobar si ya consta: si no aparece, aún no se ha apuntado. Los datos se guardan solo en este dispositivo.</p>
 </main>
-<script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// Pega aquí tu configuración de Firebase Console (Project Settings -> Your apps)
+const FIREBASE_CONFIG = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
+};
+
 var KEY="contador-votos",TK="contador-votos-theme",log=[],all=false,pend=false;
+var db=null,unsub=null;
 function $(i){return document.getElementById(i)}
 
 // Tema claro/oscuro persistente
@@ -113,17 +133,40 @@ function render(){
   status();
 }
 $("nm").oninput=$("dn").oninput=function(){pend=false;status()};
-$("add").onclick=function(){
+$("add").onclick=async function(){
   var n=$("nm").value.replace(/\s+/g," ").trim(),d=nd($("dn").value);
   if((n||d)&&!pend&&log.some(function(e){return (n&&e.n&&norm(e.n)===norm(n))||(d&&e.d===d)})){pend=true;status();return}
-  log.push({t:Date.now(),n:n,d:d});save();pend=false;$("nm").value="";$("dn").value="";render();
+  var item={t:Date.now(),n:n,d:d};
+  pend=false;$("nm").value="";$("dn").value="";
   if(navigator.vibrate)try{navigator.vibrate(30)}catch(e){}
+  if(db){
+    try{await addDoc(votosCol(),item);return}catch(e){}
+  }
+  log.push(item);save();render();
 };
-$("undo").onclick=function(){if(log.length){log.pop();save();render()}};
+$("undo").onclick=async function(){
+  if(!log.length)return;
+  if(db){
+    var last=log[log.length-1];
+    if(last&&last.id){try{await deleteDoc(doc(db,"mesas",mesaId(),"votos",last.id));return}catch(e){}}
+  }
+  log.pop();save();render();
+};
 $("more").onclick=function(){all=!all;render()};
 var rb=$("reset"),rt;
-rb.onclick=function(){
-  if(rb.dataset.sure){log=[];save();render();rb.textContent="Reiniciar";delete rb.dataset.sure;clearTimeout(rt);return}
+rb.onclick=async function(){
+  if(rb.dataset.sure){
+    rb.textContent="Reiniciar";delete rb.dataset.sure;clearTimeout(rt);
+    if(db){
+      try{
+        var snap=await getDocs(votosCol()),batch=writeBatch(db);
+        snap.forEach(function(d){batch.delete(d.ref)});
+        await batch.commit();
+        return;
+      }catch(e){}
+    }
+    log=[];save();render();return;
+  }
   rb.dataset.sure=1;rb.textContent="¿Seguro? Pulsa otra vez";
   rt=setTimeout(function(){rb.textContent="Reiniciar";delete rb.dataset.sure},4000);
 };
@@ -187,6 +230,60 @@ async function doPdf(share){
   setTimeout(function(){URL.revokeObjectURL(url)},1000);
 }
 $("pdf").onclick=function(){doPdf(false)};$("sh").onclick=function(){doPdf(true)};
+$("exp").onclick=function(){
+  var data=JSON.stringify({meta:meta(),log:log,exportedAt:new Date().toISOString()},null,2);
+  var blob=new Blob([data],{type:"application/json"});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement("a");
+  a.href=url;a.download="votos-copia-"+new Date().toISOString().slice(0,10)+".json";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},1000);
+};
+$("imp").onclick=function(){$("impf").click()};
+$("impf").onchange=function(ev){
+  var f=ev.target.files&&ev.target.files[0];if(!f)return;
+  var r=new FileReader();
+  r.onload=function(){
+    try{
+      var d=JSON.parse(r.result);
+      var arr=Array.isArray(d)?d:(d&&Array.isArray(d.log)?d.log:null);
+      if(!arr)throw new Error("Formato inválido");
+      log=arr.map(function(e){return typeof e==="number"?{t:e,n:""}:{t:Number(e.t)||Date.now(),n:String(e.n||""),d:String(e.d||"")}});
+      save();
+      if(d&&d.meta){
+        $("co").value=d.meta.c||"";$("me").value=d.meta.m||"";
+        try{localStorage.setItem(MK,JSON.stringify(meta()))}catch(e){}
+      }
+      render();
+      $("st").innerHTML='<span class="ok">✓ Copia importada ('+log.length+' votos).</span>';
+    }catch(e){
+      $("st").innerHTML='<span class="wr">⚠ Archivo de copia no válido.</span>';
+    }
+    $("impf").value="";
+  };
+  r.readAsText(f);
+};
+function mesaId(){
+  var p=new URLSearchParams(location.search).get("mesa");
+  if(p)return slug(p)||"mesa-principal";
+  var x=meta();
+  return slug([x.c,x.m].filter(Boolean).join("-"))||"mesa-principal";
+}
+function votosCol(){return collection(db,"mesas",mesaId(),"votos")}
+function connectDb(){
+  if(!FIREBASE_CONFIG.apiKey||!FIREBASE_CONFIG.projectId)return;
+  try{
+    if(!db){var app=initializeApp(FIREBASE_CONFIG);db=getFirestore(app)}
+    if(unsub)unsub();
+    var q=query(votosCol(),orderBy("t","asc"));
+    unsub=onSnapshot(q,function(snap){
+      log=snap.docs.map(function(d){var v=d.data();return {id:d.id,t:v.t,n:v.n||"",d:v.d||""}});
+      save();render();
+      $("sync").textContent="☁️ En la nube";
+    },function(){$("sync").textContent="💾 Local (sin red)"});
+  }catch(e){$("sync").textContent="💾 Local"}
+}
+connectDb();
 render();
 </script>
 </body>
