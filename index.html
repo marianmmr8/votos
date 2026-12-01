@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Contador de votos para mesa electoral con detección de duplicados, desglose por horas y exportación a PDF.">
-<title>Contador de votos · Mesa electoral</title>
+<meta name="description" content="Contador universal para registrar cualquier cosa: aforo, saltos, visitas o eventos, con desglose por horas y exportación a PDF.">
+<title>Contador universal</title>
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--tx:#1c2430;--mut:#6b7686;--ac:#1f6feb;--acx:#fff;--bd:#dde2ea;--dg:#c62828;--ok:#1b7f3b;--wr:#b26a00;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -43,18 +43,18 @@ p.n{color:var(--mut);font-size:.8rem;text-align:center;margin-top:16px}
 <body>
 <main>
 <header>
-  <h1>Contador de votos · Mesa electoral</h1>
+  <h1>Contador universal</h1>
   <div style="display:flex;gap:6px;align-items:center">
     <span id="sync" style="font-size:.75rem;color:var(--mut)">💾 Local</span>
     <button id="theme" type="button" aria-label="Cambiar tema">🌓</button>
   </div>
 </header>
-<div class="meta"><input id="co" type="text" placeholder="Colegio electoral" autocomplete="off"><input id="me" type="text" placeholder="Mesa (ej. Sección 2, Mesa A)" autocomplete="off"></div>
-<div class="total"><b id="t">0</b><span id="u">Sin votos todavía</span></div>
-<input id="nm" type="text" placeholder="Nombre y apellidos (opcional)" autocomplete="off" autocapitalize="words">
-<input id="dn" type="text" placeholder="DNI (opcional)" autocomplete="off" autocapitalize="characters" maxlength="9">
+<div class="meta"><input id="co" type="text" placeholder="¿Qué estás contando? (ej. Saltos, Aforo, Visitas)" autocomplete="off"><input id="me" type="text" placeholder="Lugar o categoría (opcional)" autocomplete="off"></div>
+<div class="total"><b id="t">0</b><span id="u">Sin registros todavía</span></div>
+<input id="nm" type="text" placeholder="Etiqueta o nombre (opcional)" autocomplete="off" autocapitalize="words">
+<input id="dn" type="text" placeholder="Código o nota corta (opcional)" autocomplete="off" maxlength="24">
 <div id="st"></div>
-<button id="add" type="button">+1 VOTO</button>
+<button id="add" type="button">+1 CONTAR</button>
 <div class="row">
 <button id="undo" type="button">↩ Deshacer último</button>
 <button id="copy" type="button">Resumen</button>
@@ -68,10 +68,10 @@ p.n{color:var(--mut);font-size:.8rem;text-align:center;margin-top:16px}
 <textarea id="sum" rows="8" readonly hidden></textarea>
 <h2>Por hora</h2>
 <div class="box" id="hours"></div>
-<h2 id="lt">Últimos votos</h2>
+<h2 id="lt">Últimos registros</h2>
 <div class="box" id="last"></div>
 <button id="more" type="button">Ver todos</button>
-<p class="n">Escribe el nombre o DNI para comprobar si ya consta: si no aparece, aún no se ha apuntado. Los datos se guardan solo en este dispositivo.</p>
+<p class="n">Escribe una etiqueta o código para comprobar si ya consta. Los datos se guardan en este dispositivo (y en la nube si configuras Firebase).</p>
 </main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -116,18 +116,18 @@ function status(){
   if(!norm(q)){st.innerHTML="";pend=false;return}
   var m=matches(q);
   if(pend)st.innerHTML='<span class="wr">⚠ Ya consta. Pulsa +1 otra vez para añadirlo igualmente.</span>';
-  else if(m.length)st.innerHTML=m.slice(0,3).map(function(e){return '<div class="ok">✓ '+esc(e.n||"(sin nombre)")+(e.d?" · "+esc(e.d):"")+' <span class="m">votó a las '+hm(e.t)+'</span></div>'}).join("");
+  else if(m.length)st.innerHTML=m.slice(0,3).map(function(e){return '<div class="ok">✓ '+esc(e.n||"(sin etiqueta)")+(e.d?" · "+esc(e.d):"")+' <span class="m">a las '+hm(e.t)+'</span></div>'}).join("");
   else st.innerHTML='<span class="wr">No consta todavía.</span>';
 }
 function render(){
   $("t").textContent=log.length;
-  $("u").textContent=log.length?"Último voto a las "+hm(log[log.length-1].t):"Sin votos todavía";
+  $("u").textContent=log.length?"Último registro a las "+hm(log[log.length-1].t):"Sin registros todavía";
   var h={};log.forEach(function(e){var k=new Date(e.t).getHours();h[k]=(h[k]||0)+1});
   var ks=Object.keys(h);
   $("hours").innerHTML=ks.length?ks.map(function(k){var p=("0"+k).slice(-2);return "<div><span>"+p+":00 – "+p+":59</span><b>"+h[k]+"</b></div>"}).join(""):"<div><span>—</span></div>";
   var l=(all?log.slice():log.slice(-8)).reverse(),tot=log.length;
-  $("last").innerHTML=l.length?l.map(function(e,i){return "<div><span>"+(tot-i)+". "+((e.n||e.d)?esc(e.n)+(e.d?" · "+esc(e.d):""):'<i class="t">(sin nombre)</i>')+'</span><span class="t">'+hm(e.t)+"</span></div>"}).join(""):"<div><span>—</span></div>";
-  $("lt").textContent=all?"Todos los votos":"Últimos votos";
+  $("last").innerHTML=l.length?l.map(function(e,i){return "<div><span>"+(tot-i)+". "+((e.n||e.d)?esc(e.n)+(e.d?" · "+esc(e.d):""):'<i class="t">(sin etiqueta)</i>')+'</span><span class="t">'+hm(e.t)+"</span></div>"}).join(""):"<div><span>—</span></div>";
+  $("lt").textContent=all?"Todos los registros":"Últimos registros";
   $("more").textContent=all?"Ver solo los últimos":"Ver todos";
   $("more").hidden=log.length<=8;
   status();
@@ -172,9 +172,9 @@ rb.onclick=async function(){
 };
 $("copy").onclick=function(){
   var h={};log.forEach(function(e){var k=new Date(e.t).getHours();h[k]=(h[k]||0)+1});
-  var txt=head()+"TOTAL VOTOS: "+log.length+"\n"+Object.keys(h).map(function(k){return ("0"+k).slice(-2)+":00 → "+h[k]}).join("\n");
-  var nm=log.filter(function(e){return e.n||e.d});txt+="\n\nSIN IDENTIFICAR: "+(log.length-nm.length);
-  if(nm.length)txt+="\n\nIDENTIFICADOS ("+nm.length+"):\n"+nm.map(function(e){return hm(e.t)+" "+(e.n||"")+(e.d?" · "+e.d:"")}).join("\n");
+  var txt=head()+"TOTAL: "+log.length+"\n"+Object.keys(h).map(function(k){return ("0"+k).slice(-2)+":00 → "+h[k]}).join("\n");
+  var nm=log.filter(function(e){return e.n||e.d});txt+="\n\nSIN ETIQUETA: "+(log.length-nm.length);
+  if(nm.length)txt+="\n\nCON ETIQUETA ("+nm.length+"):\n"+nm.map(function(e){return hm(e.t)+" "+(e.n||"")+(e.d?" · "+e.d:"")}).join("\n");
   var a=$("sum");a.hidden=false;a.value=txt;a.select();
   try{navigator.clipboard.writeText(txt)}catch(e){}
 };
@@ -182,7 +182,7 @@ var MK="contador-votos-mesa";
 function meta(){return{c:$("co").value.trim(),m:$("me").value.trim()}}
 try{var mm=JSON.parse(localStorage.getItem(MK)||"{}");$("co").value=mm.c||"";$("me").value=mm.m||""}catch(e){}
 $("co").oninput=$("me").oninput=function(){try{localStorage.setItem(MK,JSON.stringify(meta()))}catch(e){}};
-function head(){var x=meta();return "COLEGIO ELECTORAL: "+(x.c||"-")+"\nMESA: "+(x.m||"-")+"\nFECHA: "+new Date().toLocaleDateString("es-ES")+"\n\n"}
+function head(){var x=meta();return "CONTEO: "+(x.c||"-")+"\nLUGAR / CATEGORÍA: "+(x.m||"-")+"\nFECHA: "+new Date().toLocaleDateString("es-ES")+"\n\n"}
 function pesc(s){return s.replace(/[^\x20-\x7E\xA0-\xFF]/g,"?").replace(/[\\()]/g,"\\$&")}
 function makePdf(items){
   var pgs=[[]],y=800;
@@ -208,14 +208,14 @@ async function doPdf(share){
   var x=meta(),h={};
   log.forEach(function(e){var k=new Date(e.t).getHours();h[k]=(h[k]||0)+1});
   var idn=log.filter(function(e){return e.n||e.d}).length;
-  var it=[{t:"Control de votos - Mesa electoral",sz:16,b:1},{t:"Colegio electoral: "+(x.c||"-"),sz:11},{t:"Mesa: "+(x.m||"-"),sz:11},
+  var it=[{t:"Registro de conteo",sz:16,b:1},{t:"Conteo: "+(x.c||"-"),sz:11},{t:"Lugar / Categoría: "+(x.m||"-"),sz:11},
   {t:"Generado el "+new Date().toLocaleString("es-ES"),sz:11},{t:"",sz:6},
-  {t:"TOTAL DE VOTOS: "+log.length,sz:13,b:1},{t:"Con nombre o DNI: "+idn+"   Sin identificar: "+(log.length-idn),sz:11},{t:"",sz:6},
-  {t:"Votos por hora",sz:12,b:1}];
+  {t:"TOTAL: "+log.length,sz:13,b:1},{t:"Con etiqueta o código: "+idn+"   Sin etiqueta: "+(log.length-idn),sz:11},{t:"",sz:6},
+  {t:"Registros por hora",sz:12,b:1}];
   Object.keys(h).forEach(function(k){var p=("0"+k).slice(-2);it.push({t:p+":00 - "+p+":59:  "+h[k],sz:10})});
-  it.push({t:"",sz:6},{t:"Listado de votos",sz:12,b:1});
-  log.forEach(function(e,i){it.push({t:(i+1)+".  "+hm(e.t)+"   "+(e.n||"(sin nombre)")+(e.d?"   DNI "+e.d:""),sz:10})});
-  var nm=["votos",slug(x.c),slug(x.m),new Date().toISOString().slice(0,10)].filter(Boolean).join("_")+".pdf";
+  it.push({t:"",sz:6},{t:"Listado de registros",sz:12,b:1});
+  log.forEach(function(e,i){it.push({t:(i+1)+".  "+hm(e.t)+"   "+(e.n||"(sin etiqueta)")+(e.d?"   "+e.d:""),sz:10})});
+  var nm=["conteo",slug(x.c),slug(x.m),new Date().toISOString().slice(0,10)].filter(Boolean).join("_")+".pdf";
   var bytes=makePdf(it);
   if(share){
     try{
