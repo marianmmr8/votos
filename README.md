@@ -1,6 +1,6 @@
-# Contador de votos · Mesa electoral
+# Contador universal · Contador de votos
 
-Aplicación web ligera y responsiva para llevar el registro de votos en una mesa electoral desde el móvil o escritorio.
+Aplicación web ligera y responsiva para contabilizar votos, asistentes, ventas y otros elementos desde el móvil o el escritorio.
 
 ## Vista de ejemplo
 
